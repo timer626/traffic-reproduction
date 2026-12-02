@@ -1,75 +1,73 @@
-# Формирование и фиксация train/test
+# Creating and Fixing Train/Test Splits
 
-## Зачем нужен единый split
+## Why a Shared Split Is Needed
 
-Для сравнения RBLJAN и MH-Net на одних данных используется один общий набор train/test для каждого датасета. Разбиение выполняется по целым двунаправленным потокам, а не по отдельным пакетам. Это исключает ситуацию, когда пакеты одного потока оказываются и в train, и в test и модель получает слишком оптимистичную оценку за счёт близких байтовых последовательностей.
+To compare RBLJAN and MH-Net on the same data, a single shared train/test split is used for each dataset. Splitting is performed on whole bidirectional flows rather than individual packets. This prevents packets from the same flow from appearing in both train and test, which could give the model an overly optimistic evaluation due to similar byte sequences.
 
-После создания split сохраняется в виде файлов. Загрузчики моделей не выполняют повторное случайное разбиение.
+Once created, the split is saved to files. The model data loaders do not perform another random split.
 
-## Построение потоков
+## Flow Construction
 
-Поток формируется из исходного PCAP по каноническому пятёрке:
+A flow is constructed from the original PCAP using the canonical five-tuple:
 
-- IP-адрес источника и назначения;
-- порт источника и назначения;
-- протокол транспортного уровня;
-- исходный PCAP-файл.
+- source and destination IP addresses;
+- source and destination ports;
+- transport-layer protocol;
+- original PCAP file.
 
-Направления одного соединения объединяются в один двунаправленный поток. Исходный PCAP включается в идентификатор, чтобы одинаковые endpoint-пары из разных захватов не смешивались.
+The two directions of the same connection are combined into a single bidirectional flow. The original PCAP is included in the identifier so that identical endpoint pairs from different captures are not mixed together.
 
-Для каждого потока вычисляется стабильный `flow_id` как SHA-256 от класса, имени PCAP, канонических endpoint-пар и протокола. Манифесты содержат `flow_id`, класс, исходный PCAP и число пакетов.
+For each flow, a stable `flow_id` is computed as the SHA-256 hash of the class, PCAP name, canonical endpoint pairs, and protocol. The manifests contain the `flow_id`, class, original PCAP, and packet count.
 
-## Фильтрация и маскирование пакетов
+## Packet Filtering and Masking
 
-Используются пакеты TCP/UDP с payload и длиной IP-пакета больше 50 байтов. Исключаются SYN/FIN-пакеты и трафик на служебных портах, использованных в исходной предобработке RBLJAN.
+TCP/UDP packets with a payload and an IP packet length greater than 50 bytes are used. SYN/FIN packets and traffic on the service ports used in the original RBLJAN preprocessing are excluded.
 
-IP-адреса, checksum, identification, sequence/acknowledgement и неизвестные порты маскируются, чтобы уменьшить зависимость модели от конкретной сетевой конфигурации. Известные порты сохраняются. Для ISCX-VPN поддерживается link type 101: raw IPv4 без Ethernet-заголовка.
+IP addresses, checksum, identification, sequence/acknowledgement fields, and unknown ports are masked to reduce the model's dependence on a specific network configuration. Well-known ports are preserved. For ISCX-VPN, link type 101 is supported: raw IPv4 without an Ethernet header.
 
-## Выбор подмножества и train/test
+## Subset Selection and Train/Test Splitting
 
-Сначала отдельно для каждого класса выбирается заданная доля потоков с `random_state=41`. Затем внутри каждого класса выбранные потоки делятся на 90% train и 10% test с тем же `random_state=41`.
+First, the specified fraction of flows is selected separately for each class using `random_state=41`. The selected flows within each class are then divided into 90% train and 10% test using the same `random_state=41`.
 
-- **USTC-TFC:** 1% потоков — 3 176 train и 362 test.
-- **ISCX-VPN:** 10% потоков — 1 062 train и 120 test.
+- **USTC-TFC:** 1% of flows — 3,176 train flows and 362 test flows.
+- **ISCX-VPN:** 10% of flows — 1,062 train flows and 120 test flows.
 
-Доля вычисляется по числу потоков, а не по числу пакетов. Поскольку длина потоков различается, процент пакетов может отличаться от процента потоков.
+The fraction is calculated based on the number of flows, not the number of packets. Because flow lengths vary, the percentage of packets may differ from the percentage of flows.
 
-USTC-TFC содержит значительно больше данных, поэтому 1% уже обеспечивает достаточный объём примеров. Для ISCX-VPN выбрано 10%, поскольку 1% дал бы только 118 потоков и был бы недостаточен для устойчивого обучения и оценки.
+USTC-TFC contains significantly more data, so even 1% provides a sufficient number of examples. For ISCX-VPN, 10% was chosen because 1% would yield only 118 flows and would be insufficient for stable training and evaluation.
 
-## Ограничение числа пакетов
+## Packet Count Limit
 
-Для RBLJAN сохраняется исходное ограничение не более 200 000 пакетов на класс. Выбор выполняется детерминированно с seed 2022. Это ограничение памяти и времени обучения; оно не изменяет flow_id или train/test-разбиение потоков.
+For RBLJAN, the original limit of no more than 200,000 packets per class is preserved. Selection is performed deterministically with seed 2022. This is a memory and training-time constraint; it does not change `flow_id` values or the train/test flow split.
 
-Пример: в train для ISCX VoIP было 1 141 296 пакетов, после ограничения осталось 200 000. Поэтому итоговая доля пакетов не совпадает с исходной долей потоков.
+For example, the ISCX VoIP training set originally contained 1,141,296 packets; after applying the limit, 200,000 remained. Consequently, the final packet fraction does not match the original flow fraction.
 
-## Представление для моделей
+## Model Input Representations
 
-- RBLJAN packet: последовательность до 1 500 байтов, первые 50 байтов заголовка дополняются нулями при необходимости.
-- RBLJAN-Flow: до 10 пакетов потока.
-- MH-Net: до 15 пакетов потока, 50 байтов заголовка и 150 байтов payload на пакет; строятся 8-bit и 4-bit графы.
+- RBLJAN packet: a sequence of up to 1,500 bytes; the first 50 header bytes are zero-padded if necessary.
+- RBLJAN-Flow: up to 10 packets per flow.
+- MH-Net: up to 15 packets per flow, with 50 header bytes and 150 payload bytes per packet; 8-bit and 4-bit graphs are constructed.
 
-Ограничения длины соответствуют архитектурам моделей и не влияют на принадлежность потока к train или test.
+The length limits correspond to the model architectures and do not affect whether a flow is assigned to train or test.
 
-## Сохранённые артефакты
+## Saved Artifacts
 
-Для каждого датасета сохраняются:
+The following are saved for each dataset:
 
-- `train.json` и `test.json` с манифестами потоков;
-- `metadata.json` с долей выборки, долей test, seed, классами и единицей разбиения;
-- фиксированные packet/flow pickle-файлы для RBLJAN;
-- фиксированные NPZ и 8-bit/4-bit DGL-графы для MH-Net.
+- `train.json` and `test.json` with flow manifests;
+- `metadata.json` with the sampling fraction, test fraction, seed, classes, and splitting unit;
+- fixed packet/flow pickle files for RBLJAN;
+- fixed NPZ files and 8-bit/4-bit DGL graphs for MH-Net.
 
-Эти файлы являются источником истины для всех экспериментов. Повторное обучение использует уже сохранённые данные и не зависит от повторного случайного разбиения. Seed 42 относится к инициализации и обучению моделей, а seed 41 — только к выбору и разделению потоков.
+These files are the source of truth for all experiments. Retraining uses the saved data and does not depend on another random split. Seed 42 is used for model initialization and training, while seed 41 is used only for flow selection and splitting.
 
-## Ограничения разбиения
+## Split Limitations
 
-Разбиение является воспроизводимым и исключает пересечение потоков между train и test, но не считается полностью репрезентативным для всей исходной совокупности.
+The split is reproducible and prevents flow overlap between train and test, but it is not considered fully representative of the entire original population.
 
-- Стратификация по классам выполняется на уровне потоков. Пропорции классов на уровне пакетов могут отличаться из-за разной длины потоков.
-- Ограничение 200 000 пакетов на класс дополнительно меняет пакетное распределение. Например, в текущем ISCX split VoIP составляет около 88,7% train-пакетов и около 41,9% test-пакетов, тогда как на уровне потоков его доля близка к 47% в обеих частях.
-- В некоторых классах присутствует всего 3–9 test-потоков, поэтому метрики могут иметь высокую дисперсию и зависеть от конкретного разбиения.
-- Используется только один split. Оценка устойчивости результатов к разным seed или GroupKFold не выполняется.
-- Лучшая эпоха выбирается по test-метрикам. Поэтому test фактически используется как validation, а результаты нельзя считать оценкой на полностью независимой финальной выборке.
-- Результаты относятся к зафиксированным подмножествам и не должны без дополнительной проверки экстраполироваться на весь исходный датасет или другие условия сети.
-
-Эти ограничения должны указываться вместе с итоговыми метриками.
+- Class stratification is performed at the flow level. Class proportions at the packet level may differ because flow lengths vary.
+- The 200,000-packet-per-class limit further changes the packet distribution. For example, in the current ISCX split, VoIP accounts for approximately 88.7% of training packets and approximately 41.9% of test packets, whereas its flow-level share is close to 47% in both splits.
+- Some classes contain only 3–9 test flows, so the metrics may have high variance and depend on the specific split.
+- Only one split is used. The robustness of the results to different seeds or GroupKFold is not evaluated.
+- The best epoch is selected based on test metrics. Therefore, the test set effectively serves as a validation set, and the results cannot be regarded as an evaluation on a fully independent final held-out set.
+- The results apply to the fixed subsets and should not be extrapolated to the entire original dataset or other network conditions without additional validation.

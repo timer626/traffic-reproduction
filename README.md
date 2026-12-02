@@ -1,82 +1,82 @@
-# Воспроизводимый pipeline RBLJAN и MH-Net
+# Reproducible RBLJAN and MH-Net Pipeline
 
-Pipeline скачивает исходные данные, выполняет предобработку, создаёт зафиксированные train/test-наборы, обучает модели и собирает метрики. Все действия выполняются в Docker-контейнерах, локальная установка Python не требуется.
+The pipeline downloads the source data, performs preprocessing, creates fixed train/test sets, trains the models, and collects metrics. Everything runs in Docker containers; no local Python installation is required.
 
-## Требования
+## Requirements
 
-- Docker с поддержкой Compose;
-- NVIDIA Container Runtime для запуска на GPU;
-- доступ в интернет для скачивания зависимостей и датасетов.
+- Docker with Compose support;
+- NVIDIA Container Runtime for GPU execution;
+- Internet access to download dependencies and datasets.
 
-## Полный запуск
+## Full Run
 
 ```bash
 ./run_pipeline.sh --build
 ```
 
-Последовательность:
+Sequence:
 
-1. Скачивание исходных USTC-TFC2016 и ISCX-VPN.
-2. Исходная предобработка RBLJAN (`data_preprocessing.py`).
-3. Пять вариантов RBLJAN на каждом наборе: CNN, RNN, MLP, no-GAN и Flow.
-4. Построение fixed split и 8-bit/4-bit графов для MH-Net.
-5. MH-Net на каждом наборе.
-6. Сбор Accuracy, macro-Precision, macro-Recall и macro-F1.
+1. Download the original USTC-TFC2016 and ISCX-VPN datasets.
+2. Run the original RBLJAN preprocessing (`data_preprocessing.py`).
+3. Run five RBLJAN variants on each dataset: CNN, RNN, MLP, no-GAN, and Flow.
+4. Build fixed splits and 8-bit/4-bit graphs for MH-Net.
+5. Run MH-Net on each dataset.
+6. Collect Accuracy, macro-Precision, macro-Recall, and macro-F1.
 
-Методы выполняются последовательно, чтобы не исчерпать VRAM и RAM.
+The methods run sequentially to avoid exhausting VRAM and RAM.
 
-## Проверка окружения
+## Environment Check
 
 ```bash
 docker compose run --rm rbljan python scripts/smoke_test.py --method rbljan
 docker compose run --rm mhnet python scripts/smoke_test.py --method mhnet
 ```
 
-Обе команды должны вывести `*_GPU_SMOKE_OK`.
+Both commands should output `*_GPU_SMOKE_OK`.
 
-## Результаты
+## Results
 
-Результаты сохраняются в named volume `traffic_results`:
+Results are saved in the `traffic_results` named volume:
 
-- `metrics.csv` — все метрики и пути к журналам;
-- `metrics_no_log_path.csv` — копия без путей к журналам;
-- обученные модели — volume `traffic_models`;
-- журналы — volume `traffic_logs`;
-- манифесты split — volume `traffic_splits`.
+- `metrics.csv` — all metrics and log paths;
+- `metrics_no_log_path.csv` — a copy without log paths;
+- trained models — the `traffic_models` volume;
+- logs — the `traffic_logs` volume;
+- split manifests — the `traffic_splits` volume.
 
-Местоположение volumes на хосте можно узнать так:
+To find the volume locations on the host, run:
 
 ```bash
 docker volume inspect traffic_results
 ```
 
-## Повторное использование и очистка
+## Reuse and Cleanup
 
-Образы пересобираются только при передаче `--build`. Данные, split, модели и журналы сохраняются в named volumes, поэтому повторный запуск не требует загрузки данных заново.
+Images are rebuilt only when `--build` is passed. Data, splits, models, and logs are preserved in named volumes, so rerunning the pipeline does not require downloading the data again.
 
-Для полного удаления volumes используйте `docker compose down -v` только если результаты больше не нужны: это удалит данные и модели.
+To delete all volumes, use `docker compose down -v` only if the results are no longer needed: this will delete the data and models.
 
-## Окружения
+## Environments
 
-- Python 3.11 и uv для Python-зависимостей;
+- Python 3.11 and uv for Python dependencies;
 - PyTorch 2.3.1;
-- DGL 2.2.1 с CUDA 12 через conda-forge;
-- исходные файлы `.so` не модифицируются.
+- DGL 2.2.1 with CUDA 12 via conda-forge;
+- the original `.so` files are not modified.
 
-## Разбиение данных
+## Data Splitting
 
-- ISCX-VPN: 10% потоков, затем 90/10 train/test;
-- USTC-TFC: 1% потоков, затем 90/10 train/test;
-- split по целым двунаправленным потокам, без пересечений `flow_id`;
-- `random_state=41` для split, seed 2022 для ограничения 200 000 пакетов на класс, seed 42 для обучения;
-- ограничения репрезентативности и использования test как validation описаны в `docs/data_splits.md`.
+- ISCX-VPN: 10% of flows, followed by a 90/10 train/test split;
+- USTC-TFC: 1% of flows, followed by a 90/10 train/test split;
+- splitting is performed on whole bidirectional flows, with no `flow_id` overlap;
+- `random_state=41` for splitting, seed 2022 for the 200,000-packet-per-class limit, and seed 42 for training;
+- representativeness limitations and the use of the test set as validation are described in `docs/data_splits.md`.
 
-## Структура
+## Structure
 
-- `Dockerfile` — отдельные targets `rbljan` и `mhnet`;
-- `docker-compose.yml` — download/train/evaluate/metrics и named volumes;
-- `scripts/download_data.py` — идемпотентная загрузка данных;
-- `scripts/prepare_rbljan_data.py` — исходная предобработка RBLJAN;
-- `scripts/run_rbljan.py`, `scripts/run_mhnet.py` — запуск методов;
-- `scripts/collect_metrics.py` — итоговые CSV;
-- `scripts/smoke_test.py` — проверка CUDA и совместимости.
+- `Dockerfile` — separate `rbljan` and `mhnet` targets;
+- `docker-compose.yml` — download/train/evaluate/metrics services and named volumes;
+- `scripts/download_data.py` — idempotent data download;
+- `scripts/prepare_rbljan_data.py` — original RBLJAN preprocessing;
+- `scripts/run_rbljan.py`, `scripts/run_mhnet.py` — method runners;
+- `scripts/collect_metrics.py` — final CSV files;
+- `scripts/smoke_test.py` — CUDA and compatibility checks.

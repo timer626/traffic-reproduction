@@ -1,0 +1,72 @@
+services:
+  download:
+    build:
+      context: .
+      target: rbljan
+    image: traffic-reproduction:rbljan
+    working_dir: /root/traffic-reproduction
+    command: ["python", "scripts/download_data.py"]
+    volumes:
+      - traffic_data:/root/traffic-reproduction/data
+      - traffic_rbljan_data:/root/traffic-reproduction/RBLJAN/data
+    networks: [traffic]
+
+  rbljan:
+    build:
+      context: .
+      target: rbljan
+    image: traffic-reproduction:rbljan
+    working_dir: /root/traffic-reproduction
+    command: ["bash", "scripts/run_all_rbljan.sh"]
+    gpus: all
+    volumes:
+      - traffic_data:/root/traffic-reproduction/data
+      - traffic_rbljan_data:/root/traffic-reproduction/RBLJAN/data
+      - traffic_splits:/root/traffic-reproduction/splits
+      - traffic_logs:/root/traffic-reproduction/logs
+      - traffic_models:/root/traffic-reproduction/models
+      - traffic_results:/root/traffic-reproduction/results
+    networks: [traffic]
+
+  mhnet:
+    build:
+      context: .
+      target: mhnet
+    image: traffic-reproduction:mhnet
+    working_dir: /root/traffic-reproduction
+    command: ["bash", "scripts/run_all_mhnet.sh"]
+    gpus: all
+    volumes:
+      - traffic_data:/root/traffic-reproduction/data
+      - traffic_rbljan_data:/root/traffic-reproduction/RBLJAN/data
+      - traffic_splits:/root/traffic-reproduction/splits
+      - traffic_logs:/root/traffic-reproduction/logs
+      - traffic_models:/root/traffic-reproduction/models
+      - traffic_results:/root/traffic-reproduction/results
+      - traffic_mhnet_data:/root/traffic-reproduction/MH-Net/data
+      - traffic_mhnet_graphs:/root/traffic-reproduction/MH-Net/graphs
+      - traffic_mhnet_checkpoints:/root/traffic-reproduction/MH-Net/checkpoints
+    networks: [traffic]
+
+  metrics:
+    image: traffic-reproduction:rbljan
+    working_dir: /root/traffic-reproduction
+    command: ["python", "scripts/collect_metrics.py"]
+    volumes:
+      - traffic_logs:/root/traffic-reproduction/logs
+      - traffic_results:/root/traffic-reproduction/results
+    networks: [traffic]
+
+volumes:
+  traffic_data:
+  traffic_rbljan_data:
+  traffic_splits:
+  traffic_logs:
+  traffic_models:
+  traffic_results:
+  traffic_mhnet_data:
+  traffic_mhnet_graphs:
+  traffic_mhnet_checkpoints:
+
+networks:
+  traffic:

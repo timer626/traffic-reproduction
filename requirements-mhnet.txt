@@ -1,0 +1,4 @@
+numpy==1.26.4
+scikit-learn==1.9.1
+scapy==2.8.0
+dpkt==1.9.8

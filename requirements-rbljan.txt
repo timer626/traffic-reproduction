@@ -1,0 +1,6 @@
+numpy==1.26.4
+pandas==2.2.3
+scikit-learn==1.9.1
+scapy==2.8.0
+dpkt==1.9.8
+py7zr

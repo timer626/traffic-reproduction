@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 
 ROOT = Path('/root/traffic-reproduction')
@@ -21,8 +22,11 @@ def main():
     args = parser.parse_args()
 
     dataset, module, config_class, coe, coe_graph = DATASETS[args.dataset]
+    # Use the active environment instead of a host-specific envs/ path.
+    python_executable = os.environ.get('MHNET_PYTHON', sys.executable)
     env = os.environ.copy()
-    env['LD_LIBRARY_PATH'] = str(ROOT / 'envs/conda-mhnet/lib')
+    # Preserve CUDA library paths provided by the Docker image.
+    env['LD_LIBRARY_PATH'] = os.environ.get('LD_LIBRARY_PATH', str(ROOT / 'envs/conda-mhnet/lib'))
     train_args = [
         'train_new.py', '--dataset', dataset, '--prefix', args.prefix,
         '--coe', str(coe), '--coe_graph', str(coe_graph), '--seq_aug_ratio', '0.6',
@@ -34,9 +38,9 @@ def main():
         f'import runpy, sys; sys.argv={train_args!r}; '
         "runpy.run_path('train_new.py', run_name='__main__')"
     )
-    subprocess.run([str(ROOT / 'envs/mhnet/bin/python'), '-u', '-c', setup], cwd=ROOT / 'MH-Net', env=env, check=True)
+    subprocess.run([python_executable, '-u', '-c', setup], cwd=ROOT / 'MH-Net', env=env, check=True)
     subprocess.run([
-        str(ROOT / 'envs/mhnet/bin/python'), '-u', 'test_new.py',
+        python_executable, '-u', 'test_new.py',
         '--dataset', dataset, '--prefix', args.prefix,
     ], cwd=ROOT / 'MH-Net', env=env, check=True)
 

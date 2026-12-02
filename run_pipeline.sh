@@ -6,10 +6,13 @@ if [[ "${1:-}" == "--build" ]]; then
     docker compose build
 fi
 
+# Pass the epoch count into both training containers for configurable short runs.
+EPOCHS="${EPOCHS:-10}"
+
 # Execute methods sequentially to avoid GPU and host memory contention.
 docker compose run --rm download
-docker compose run --rm rbljan
-docker compose run --rm mhnet
+docker compose run --rm -e "EPOCHS=${EPOCHS}" rbljan
+docker compose run --rm -e "EPOCHS=${EPOCHS}" mhnet
 docker compose run --rm metrics
 
 # Print the final metrics artifact.

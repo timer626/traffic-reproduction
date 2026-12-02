@@ -25,6 +25,14 @@ Sequence:
 
 The methods run sequentially to avoid exhausting VRAM and RAM.
 
+For a one-epoch end-to-end check:
+
+```bash
+EPOCHS=1 ./run_pipeline.sh --build
+```
+
+This verifies execution; one-epoch metrics are not comparable with the full training results.
+
 ## Environment Check
 
 ```bash

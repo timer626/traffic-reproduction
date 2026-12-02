@@ -77,8 +77,19 @@ def prepare_ports():
     target = ROOT / 'RBLJAN/data/ports.pkl'
     if target.exists():
         return
+    source = ROOT / 'RBLJAN/data/service-names-port-numbers.csv'
+    if not source.exists():
+        # Download the IANA registry required to build ports.pkl on a clean host.
+        source.parent.mkdir(parents=True, exist_ok=True)
+        temporary = source.with_suffix('.csv.tmp')
+        subprocess.run([
+            'curl', '-L', '--fail', '--retry', '3',
+            'https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.csv',
+            '-o', str(temporary),
+        ], check=True)
+        temporary.replace(source)
     ports = set()
-    with (ROOT / 'RBLJAN/data/service-names-port-numbers.csv').open(newline='') as stream:
+    with source.open(newline='') as stream:
         for row in csv.DictReader(stream):
             if row['Port Number'].isdigit():
                 ports.add(int(row['Port Number']))

@@ -8,6 +8,16 @@ The pipeline downloads the source data, performs preprocessing, creates fixed tr
 - NVIDIA Container Runtime for GPU execution;
 - Internet access to download dependencies and datasets.
 
+## Tested Environment
+
+The experiments were run on the following server:
+
+- OS: Ubuntu 26.04 LTS;
+- GPU: 1 x NVIDIA A4000 with 16 GB VRAM;
+- CPU: 8 vCPU;
+- RAM: 32 GB;
+- Disk: 128 GB.
+
 ## Full Run
 
 ```bash
